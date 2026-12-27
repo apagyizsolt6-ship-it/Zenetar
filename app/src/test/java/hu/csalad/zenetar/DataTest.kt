@@ -1,0 +1,105 @@
+package hu.csalad.zenetar
+
+import hu.csalad.zenetar.data.Group
+import hu.csalad.zenetar.data.LibraryData
+import hu.csalad.zenetar.data.LimitedStream
+import hu.csalad.zenetar.data.Playlist
+import hu.csalad.zenetar.data.Radio
+import hu.csalad.zenetar.data.Station
+import hu.csalad.zenetar.data.Track
+import hu.csalad.zenetar.data.WifiServer
+import hu.csalad.zenetar.data.audioType
+import hu.csalad.zenetar.data.formatTime
+import hu.csalad.zenetar.data.group
+import hu.csalad.zenetar.data.matches
+import hu.csalad.zenetar.data.namesFromFile
+import hu.csalad.zenetar.data.parseYear
+import hu.csalad.zenetar.data.realName
+import hu.csalad.zenetar.data.safeFileName
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+class DataTest {
+    private fun track(title: String, artist: String = "", year: Int? = null, key: String = title) =
+        Track(id = 0, uri = "x", fileKey = key, title = title, artist = artist, year = year)
+
+    @Test fun mentesEsVisszatoltes() {
+        val data = LibraryData(
+            listOf(
+                Track(1, "content://a", "a.mp3|5", "Cím", "Előadó", "Album", 1998, 1000, 7, true, Group.HU_RETRO),
+                Track(2, "content://b", "b.mp3|6", "Másik", "")
+            ),
+            listOf(Playlist(1, "Buli", listOf(2, 1))),
+            listOf(Station("u", "Adó", "http://x", "pop", true))
+        )
+        assertEquals(data, LibraryData.fromJson(data.toJson()))
+    }
+
+    @Test fun ugyanazAFajlEgyszerKerulBe() {
+        val once = LibraryData().withNew(listOf(track("A"), track("A"), track("B")))
+        assertEquals(listOf(1L, 2L), once.tracks.map { it.id })
+        assertEquals(once, once.withNew(listOf(track("B"))))
+    }
+
+    @Test fun torlesAListakbolIs() {
+        val data = LibraryData().withNew(listOf(track("A"), track("B")))
+            .copy(playlists = listOf(Playlist(1, "L", listOf(1, 2)))).withoutTrack(1)
+        assertEquals(listOf(2L), data.playlists[0].trackIds)
+    }
+
+    @Test fun csoportok() {
+        assertEquals(Group.FRESH, track("Valami", year = 2025).group(2026))
+        assertEquals(Group.HU_RETRO, track("Gyöngyhajú lány", "Omega", 1969).group(2026))
+        assertEquals(Group.HU_RETRO, track("Nem kell más", "Valaki", 2001).group(2026))
+        assertEquals(Group.INT_RETRO, track("Some Song", "Some Band", 1985).group(2026))
+        assertEquals(Group.NONE, track("Some Song", year = 2015).group(2026))
+        assertEquals(Group.NONE, track("Év nélkül").group(2026))
+        assertEquals(Group.FRESH, track("X", year = 1970).copy(manualGroup = Group.FRESH).group(2026))
+    }
+
+    @Test fun nevAFajlbol() {
+        assertEquals("Előadó" to "Dal", namesFromFile("03. Előadó - Dal.mp3"))
+        assertEquals("" to "Csak cím", namesFromFile("Csak_cím.mp3"))
+        assertEquals("" to "99 dal", namesFromFile("99 dal.mp3"))
+    }
+
+    @Test fun kereses() {
+        val t = track("Gyöngyhajú lány", "Omega")
+        assertTrue(t.matches("gyongy omega"))
+        assertFalse(t.matches("edda"))
+    }
+
+    @Test fun apropsagok() {
+        assertEquals(1998, parseYear("1998-05-01"))
+        assertNull(parseYear("0"))
+        assertEquals("", "<unknown>".realName())
+        assertEquals("audio/mpeg", audioType("A.MP3"))
+        assertNull(audioType("kep.jpg"))
+        assertEquals("a_b.mp3", safeFileName("../x/a:b.mp3"))
+        assertEquals("3:05", formatTime(185_000))
+        assertEquals("1:00:01", formatTime(3_601_000))
+    }
+
+    @Test fun radiolista() {
+        val stations = Radio.parse(
+            """[{"stationuuid":"1","name":" Adó ","url_resolved":"http://a","tags":"pop,retro","hls":0},
+               {"stationuuid":"2","name":"Üres","url_resolved":"","url":""}]"""
+        )
+        assertEquals(listOf(Station("1", "Adó", "http://a", "pop, retro")), stations)
+    }
+
+    @Test fun feltoltes() {
+        assertEquals(
+            mapOf("kod" to "12", "nev" to "Szép dal.mp3"),
+            WifiServer.parseQuery("kod=12&nev=Sz%C3%A9p%20dal.mp3")
+        )
+        assertEquals("GET / HTTP/1.1", WifiServer.readLine("GET / HTTP/1.1\r\nX".byteInputStream()))
+        assertEquals("abc", LimitedStream("abcdef".byteInputStream(), 3).readBytes().decodeToString())
+        assertThrows(IOException::class.java) { LimitedStream("ab".byteInputStream(), 3).readBytes() }
+    }
+}

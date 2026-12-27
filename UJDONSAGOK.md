@@ -1,0 +1,5 @@
+- Az első verzió: saját zenetár Friss, Magyar retró, Külföldi retró és Kedvencek csempével.
+- Zenék hozzáadása a telefonról, mappából, pendrive-ról vagy számítógépről wifin.
+- Lejátszási listák, keverés, ismétlés, elalvásidőzítő.
+- Rádióadók kereséssel és kedvencekkel.
+- Lejátszás kikapcsolt képernyőnél, világos és sötét kinézet, beépített frissítő.
