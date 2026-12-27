@@ -37,15 +37,65 @@ data class Station(
     val hls: Boolean = false
 )
 
+/** Csempe vagy chip a kezdőképernyőn: beépített csoport, a kedvencek vagy egy saját lista. */
+data class HomeTile(val key: String, val wide: Boolean = false) {
+    companion object {
+        const val FRESH = "FRESH"
+        const val HU_RETRO = "HU_RETRO"
+        const val INT_RETRO = "INT_RETRO"
+        const val FAVORITES = "FAVORITES"
+        val builtIn = listOf(FRESH, HU_RETRO, INT_RETRO, FAVORITES)
+
+        fun of(playlist: Playlist) = "lista:${playlist.id}"
+        fun playlistId(key: String): Long? = key.substringAfter("lista:", "").toLongOrNull()
+        fun group(key: String): Group = Group.entries.firstOrNull { it.name == key } ?: Group.NONE
+    }
+}
+
+/** Elmentett YouTube-videó. A savedAt óta eltelt idő alapján frissül a címe. */
+data class SavedVideo(val video: Video, val savedAt: Long)
+
 data class LibraryData(
     val tracks: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
-    val stations: List<Station> = emptyList()
+    val stations: List<Station> = emptyList(),
+    val tiles: List<HomeTile> = HomeTile.builtIn.map { HomeTile(it) },
+    val videos: List<SavedVideo> = emptyList(),
+    /** A kedvencek kézzel beállított sorrendje */
+    val favoriteOrder: List<Long> = emptyList()
 ) {
     private val byId by lazy { tracks.associateBy { it.id } }
 
     fun track(id: Long): Track? = byId[id]
     fun tracksOf(playlist: Playlist): List<Track> = playlist.trackIds.mapNotNull(byId::get)
+
+    fun favorites(): List<Track> {
+        val place = favoriteOrder.withIndex().associate { it.value to it.index }
+        return tracks.filter { it.favorite }.sortedBy { place[it.id] ?: Int.MAX_VALUE }
+    }
+
+    /** A törölt listák csempéi nélkül. */
+    fun visibleTiles(): List<HomeTile> = tiles.filter { tile ->
+        val id = HomeTile.playlistId(tile.key)
+        id == null || playlists.any { it.id == id }
+    }
+
+    fun missingTiles(): List<String> =
+        (HomeTile.builtIn + playlists.map { HomeTile.of(it) }) - tiles.map { it.key }.toSet()
+
+    fun tileTitle(key: String): String = when (key) {
+        HomeTile.FAVORITES -> "Kedvencek"
+        else -> HomeTile.playlistId(key)?.let { id -> playlists.firstOrNull { it.id == id }?.name.orEmpty() }
+            ?: HomeTile.group(key).title
+    }
+
+    fun tileTracks(key: String, currentYear: Int): List<Track> {
+        if (key == HomeTile.FAVORITES) return favorites()
+        val id = HomeTile.playlistId(key)
+        if (id != null) return playlists.firstOrNull { it.id == id }?.let(::tracksOf).orEmpty()
+        val group = HomeTile.group(key)
+        return tracks.filter { it.group(currentYear) == group }.sortedBy { it.title.searchable() }
+    }
 
     /** Hozzáadja az új zenéket; ami fájlnév és méret szerint már megvan, azt kihagyja. */
     fun withNew(incoming: List<Track>): LibraryData {
@@ -79,6 +129,12 @@ data class LibraryData(
             JSONObject().put("id", s.id).put("name", s.name).put("url", s.url)
                 .put("tags", s.tags).put("hls", s.hls)
         }))
+        .put("tiles", JSONArray(tiles.map { JSONObject().put("key", it.key).put("wide", it.wide) }))
+        .put("videos", JSONArray(videos.map {
+            JSONObject().put("id", it.video.id).put("title", it.video.title)
+                .put("channel", it.video.channel).put("saved", it.savedAt)
+        }))
+        .put("favoriteOrder", JSONArray(favoriteOrder))
         .toString()
 
     companion object {
@@ -109,7 +165,20 @@ data class LibraryData(
                         o.getString("id"), o.getString("name"), o.getString("url"),
                         o.optString("tags"), o.optBoolean("hls")
                     )
-                }
+                },
+                // A korábbi verziók mentésében még nincsenek csempék
+                tiles = if (root.has("tiles")) {
+                    root.objects("tiles").map { HomeTile(it.getString("key"), it.optBoolean("wide")) }
+                } else {
+                    HomeTile.builtIn.map { HomeTile(it) }
+                },
+                videos = root.objects("videos").map { o ->
+                    SavedVideo(
+                        Video(o.getString("id"), o.optString("title"), o.optString("channel")), o.optLong("saved")
+                    )
+                },
+                favoriteOrder = root.optJSONArray("favoriteOrder")
+                    ?.let { a -> List(a.length()) { a.getLong(it) } }.orEmpty()
             )
         }
 

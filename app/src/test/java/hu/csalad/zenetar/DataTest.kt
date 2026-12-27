@@ -1,11 +1,13 @@
 package hu.csalad.zenetar
 
 import hu.csalad.zenetar.data.Group
+import hu.csalad.zenetar.data.HomeTile
 import hu.csalad.zenetar.data.Jamendo
 import hu.csalad.zenetar.data.LibraryData
 import hu.csalad.zenetar.data.LimitedStream
 import hu.csalad.zenetar.data.Playlist
 import hu.csalad.zenetar.data.Radio
+import hu.csalad.zenetar.data.SavedVideo
 import hu.csalad.zenetar.data.Station
 import hu.csalad.zenetar.data.Track
 import hu.csalad.zenetar.data.Video
@@ -15,10 +17,12 @@ import hu.csalad.zenetar.data.audioType
 import hu.csalad.zenetar.data.formatTime
 import hu.csalad.zenetar.data.group
 import hu.csalad.zenetar.data.matches
+import hu.csalad.zenetar.data.moved
 import hu.csalad.zenetar.data.namesFromFile
 import hu.csalad.zenetar.data.parseYear
 import hu.csalad.zenetar.data.realName
 import hu.csalad.zenetar.data.safeFileName
+import hu.csalad.zenetar.data.unescaped
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,7 +42,10 @@ class DataTest {
                 Track(2, "content://b", "b.mp3|6", "Másik", "")
             ),
             listOf(Playlist(1, "Buli", listOf(2, 1))),
-            listOf(Station("u", "Adó", "http://x", "pop", true))
+            listOf(Station("u", "Adó", "http://x", "pop", true)),
+            listOf(HomeTile("lista:1", true), HomeTile(HomeTile.FRESH)),
+            listOf(SavedVideo(Video("dQw4w9WgXcQ", "Dal", "Csatorna"), 5)),
+            listOf(2, 1)
         )
         assertEquals(data, LibraryData.fromJson(data.toJson()))
     }
@@ -96,10 +103,44 @@ class DataTest {
         assertEquals(listOf(Station("1", "Adó", "http://a", "pop, retro")), stations)
     }
 
+    @Test fun regiMentesbenAlapCsempek() {
+        assertEquals(HomeTile.builtIn, LibraryData.fromJson("""{"tracks":[]}""").tiles.map { it.key })
+    }
+
+    @Test fun csempek() {
+        val data = LibraryData().withNew(listOf(track("A"), track("B"))).copy(
+            playlists = listOf(Playlist(7, "Autóba", listOf(2, 1))),
+            tiles = listOf(HomeTile("lista:7"), HomeTile("lista:99"), HomeTile(HomeTile.HU_RETRO))
+        )
+        assertEquals(listOf("lista:7", HomeTile.HU_RETRO), data.visibleTiles().map { it.key })
+        assertEquals("Autóba", data.tileTitle("lista:7"))
+        assertEquals("Magyar retró", data.tileTitle(HomeTile.HU_RETRO))
+        assertEquals(listOf("B", "A"), data.tileTracks("lista:7", 2026).map { it.title })
+        assertEquals(listOf(HomeTile.FRESH, HomeTile.INT_RETRO, HomeTile.FAVORITES), data.missingTiles())
+    }
+
+    @Test fun kedvencekSorrendje() {
+        val data = LibraryData().withNew(listOf(track("A"), track("B"), track("C")))
+        val all = data.copy(tracks = data.tracks.map { it.copy(favorite = true) }, favoriteOrder = listOf(3, 1))
+        assertEquals(listOf("C", "A", "B"), all.favorites().map { it.title })
+    }
+
+    @Test fun athelyezes() {
+        assertEquals(listOf(2, 3, 1), listOf(1, 2, 3).moved(0, 2))
+        assertEquals(listOf(3, 1, 2), listOf(1, 2, 3).moved(2, 0))
+        assertEquals(listOf(1, 2), listOf(1, 2).moved(-1, 0))
+    }
+
+    @Test fun kodoltJelek() {
+        assertEquals("Pop & Deep House", "Pop &amp; Deep House".unescaped())
+        assertEquals("Don't \"x\" &foo;", "Don&#039;t &quot;x&#x22; &foo;".unescaped())
+    }
+
     @Test fun youtubeTalalatok() {
         val text = """{"items":[{"id":{"videoId":"dQw4w9WgXcQ"},"snippet":{"title":"Dal","channelTitle":"Csatorna"}},
             {"id":{"videoId":"rossz id"},"snippet":{"title":"X"}},{"id":{"channelId":"c"},"snippet":{}}]}"""
         assertEquals(listOf(Video("dQw4w9WgXcQ", "Dal", "Csatorna")), YouTube.parse(text))
+        assertEquals("dQw4w9WgXcQ", YouTube.parse("""{"items":[{"id":"dQw4w9WgXcQ","snippet":{}}]}""")[0].id)
         assertTrue(YouTube.explain(403, "quotaExceeded").contains("elfogyott"))
         assertTrue(YouTube.explain(400, "API key not valid").contains("kulcs"))
     }

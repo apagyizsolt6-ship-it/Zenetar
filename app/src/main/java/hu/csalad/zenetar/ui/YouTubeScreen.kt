@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,16 +27,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,14 +63,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.csalad.zenetar.ZenetarApp
+import hu.csalad.zenetar.data.LibraryData
+import hu.csalad.zenetar.data.SavedVideo
 import hu.csalad.zenetar.data.Video
 import hu.csalad.zenetar.data.YouTube
+import hu.csalad.zenetar.data.moved
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
-fun YouTubeScreen(app: ZenetarApp, nav: NavModel) {
+fun YouTubeScreen(app: ZenetarApp, data: LibraryData, nav: NavModel) {
     val query by nav.videoQuery.collectAsStateWithLifecycle()
     val videos by nav.videos.collectAsStateWithLifecycle()
     val selected by nav.video.collectAsStateWithLifecycle()
@@ -110,6 +119,14 @@ fun YouTubeScreen(app: ZenetarApp, nav: NavModel) {
                 Arrangement.spacedBy(8.dp)
             ) { recent.forEach { text -> Chip(text, false) { search(text) } } }
         }
+        val play = { item: Video ->
+            app.player.pause()
+            nav.video.value = item
+        }
+        if (query.isBlank()) {
+            FavoriteVideos(app, data.videos, video?.id, play)
+            return@Column
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
@@ -120,42 +137,93 @@ fun YouTubeScreen(app: ZenetarApp, nav: NavModel) {
             val shown = videos
             if (!loading && error == null) {
                 if (shown == null) {
-                    item { EmptyText("Írd be, mit hallgatnál, és nyomd meg a billentyűzeten a keresést. A videó csak bekapcsolt képernyőnél szól.") }
+                    item { EmptyText("Nyomd meg a billentyűzeten a keresést.") }
                 } else if (shown.isEmpty()) {
                     item { EmptyText("Nincs találat.") }
                 }
             }
             items(shown.orEmpty()) { item ->
-                VideoRow(item, item.id == video?.id) {
-                    app.player.pause()
-                    nav.video.value = item
-                }
+                VideoRow(app, item, item.id == video?.id, data.videos.any { it.video.id == item.id }) { play(item) }
+            }
+        }
+    }
+}
+
+/** A megcsillagozott videók: keresés nélkül indulnak, és nyomva tartva áthelyezhetők. */
+@Composable
+private fun FavoriteVideos(app: ZenetarApp, saved: List<SavedVideo>, currentId: String?, onPlay: (Video) -> Unit) {
+    var order by remember(saved) { mutableStateOf(saved) }
+    val list = rememberLazyListState()
+    val drag = rememberListDrag(
+        list,
+        canMove = { key -> order.any { it.video.id == key } },
+        move = { from, to ->
+            order = order.moved(order.indexOfFirst { it.video.id == from }, order.indexOfFirst { it.video.id == to })
+        },
+        drop = { if (order != saved) app.library.setVideos(order) }
+    )
+    LaunchedEffect(Unit) {
+        try {
+            val fresh = app.youTube.refresh(saved)
+            if (fresh != saved) app.library.setVideos(fresh)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Majd a következő megnyitáskor
+        }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().dragArea(drag),
+        state = list,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        item(key = "cim:") {
+            Column {
+                Text("Kedvenc videóim", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (order.isEmpty()) "Még nincs kedvenced. Keress rá egy dalra, és a találat melletti csillaggal mentsd el: legközelebb keresés nélkül indul. A videó csak bekapcsolt képernyőnél szól."
+                    else "Koppintásra indul, keresés nélkül. Nyomva tartva áthelyezheted.",
+                    color = palette.muted, fontSize = 15.sp, lineHeight = 21.sp
+                )
+            }
+        }
+        items(order, key = { it.video.id }) { item ->
+            Box(dragItem(drag, item.video.id)) {
+                VideoRow(app, item.video, item.video.id == currentId, true) { if (!drag.active) onPlay(item.video) }
             }
         }
     }
 }
 
 @Composable
-private fun VideoRow(video: Video, current: Boolean, onClick: () -> Unit) {
+private fun VideoRow(app: ZenetarApp, video: Video, current: Boolean, favorite: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(palette.card)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(start = 14.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             Icons.Rounded.PlayCircle, null, Modifier.size(32.dp),
             tint = if (current) palette.accent else palette.muted
         )
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 video.title, color = if (current) palette.accent else palette.text, fontSize = 16.sp,
                 lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             Text(video.channel, color = palette.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton({ app.library.toggleVideo(video) }) {
+            Icon(
+                if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                if (favorite) "Kedvenc, levétel" else "Kedvencnek jelölöm",
+                tint = if (favorite) palette.accent else palette.muted
+            )
         }
     }
 }

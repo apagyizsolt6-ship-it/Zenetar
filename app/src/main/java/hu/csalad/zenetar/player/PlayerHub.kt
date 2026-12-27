@@ -40,6 +40,15 @@ data class PlayerUi(
     val active get() = trackId != null || stationId != null || previewId != null
 }
 
+/** Hol hagyta abba: a sor, az éppen szóló zene és a helye. */
+data class Session(
+    val trackIds: List<Long>,
+    val trackId: Long,
+    val positionMs: Long,
+    val label: String,
+    val shuffle: Boolean
+)
+
 /** A képernyők ezen keresztül vezérlik a lejátszó szolgáltatást. */
 class PlayerHub(private val context: Context, private val scope: CoroutineScope) {
     private var controller: MediaController? = null
@@ -47,6 +56,41 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
     private val waiting = ArrayList<(MediaController) -> Unit>()
     private val mutableUi = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = mutableUi.asStateFlow()
+
+    private val prefs = context.getSharedPreferences("lejatszo", Context.MODE_PRIVATE)
+    private val mutableSession = MutableStateFlow(loadSession())
+    val session: StateFlow<Session?> = mutableSession.asStateFlow()
+    private var savedState: Pair<Long?, Boolean>? = null
+
+    private val mutableStarts = MutableStateFlow(0)
+    /** Minden kézi indításnál nő: ebből tudja a képernyő, honnan indult a zene. */
+    val starts: StateFlow<Int> = mutableStarts.asStateFlow()
+
+    init {
+        scope.launch {
+            while (true) {
+                delay(10_000)
+                if (mutableUi.value.playing) savePosition()
+            }
+        }
+    }
+
+    private fun loadSession(): Session? {
+        val ids = prefs.getString("sor", null)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        val id = prefs.getLong("zene", -1)
+        if (id !in ids) return null
+        return Session(
+            ids, id, prefs.getLong("hely", 0), prefs.getString("lista", null).orEmpty(), prefs.getBoolean("keveres", false)
+        )
+    }
+
+    private fun savePosition() {
+        val id = mutableUi.value.trackId ?: return
+        val current = mutableSession.value ?: return
+        val next = current.copy(trackId = id, positionMs = position(), shuffle = mutableUi.value.shuffle)
+        mutableSession.value = next
+        prefs.edit().putLong("zene", id).putLong("hely", next.positionMs).putBoolean("keveres", next.shuffle).apply()
+    }
 
     private var sleepJob: Job? = null
     private val mutableSleepAt = MutableStateFlow<Long?>(null)
@@ -103,6 +147,11 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
             repeat = player.repeatMode,
             error = player.playerError?.let { describe(it, station != null) }
         )
+        val state = mutableUi.value.trackId to mutableUi.value.playing
+        if (state != savedState) {
+            savedState = state
+            savePosition()
+        }
     }
 
     private fun describe(error: PlaybackException, radio: Boolean): String = when {
@@ -113,12 +162,28 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
         else -> "Ezt a zenét nem sikerült lejátszani."
     }
 
-    fun play(tracks: List<Track>, index: Int = 0, shuffle: Boolean = false) {
+    fun play(tracks: List<Track>, index: Int = 0, shuffle: Boolean = false, label: String = "") {
         if (tracks.isEmpty()) return
+        begin(tracks, if (shuffle) tracks.indices.random() else index, 0, shuffle, label)
+    }
+
+    /** Onnan folytatja, ahol legutóbb abbamaradt. A közben kivett zenéket kihagyja. */
+    fun resume(session: Session, tracks: List<Track>) {
+        val index = tracks.indexOfFirst { it.id == session.trackId }
+        if (index >= 0) begin(tracks, index, session.positionMs, session.shuffle, session.label)
+    }
+
+    private fun begin(tracks: List<Track>, start: Int, positionMs: Long, shuffle: Boolean, label: String) {
+        mutableStarts.value++
+        val session = Session(tracks.map { it.id }, tracks[start].id, positionMs, label, shuffle)
+        mutableSession.value = session
+        prefs.edit()
+            .putString("sor", session.trackIds.joinToString(",")).putString("lista", label)
+            .putLong("zene", session.trackId).putLong("hely", positionMs).putBoolean("keveres", shuffle)
+            .apply()
         withPlayer { c ->
             c.shuffleModeEnabled = shuffle
-            val start = if (shuffle) tracks.indices.random() else index
-            c.setMediaItems(tracks.map(::item), start, 0)
+            c.setMediaItems(tracks.map(::item), start, positionMs)
             c.prepare()
             c.play()
         }
@@ -135,6 +200,7 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
     }
 
     fun play(station: Station) = withPlayer { c ->
+        mutableStarts.value++
         c.shuffleModeEnabled = false
         c.setMediaItem(
             MediaItem.Builder()
@@ -154,6 +220,7 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
     }
 
     fun preview(track: FreeTrack) = withPlayer { c ->
+        mutableStarts.value++
         c.shuffleModeEnabled = false
         c.setMediaItem(
             MediaItem.Builder()

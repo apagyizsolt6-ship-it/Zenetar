@@ -54,7 +54,28 @@ class Library(context: Context, private val scope: CoroutineScope) {
         return mutableData.value.tracks.size - before
     }
 
-    fun toggleFavorite(id: Long) = update { d -> d.withTrack(id) { it.copy(favorite = !it.favorite) } }
+    fun toggleFavorite(id: Long) = update { d ->
+        d.withTrack(id) { it.copy(favorite = !it.favorite) }.copy(favoriteOrder = d.favoriteOrder - id + id)
+    }
+
+    fun setFavoriteOrder(ids: List<Long>) = update { it.copy(favoriteOrder = ids) }
+
+    fun setTiles(tiles: List<HomeTile>) = update { it.copy(tiles = tiles) }
+    fun addTile(key: String) = update { d ->
+        if (d.tiles.any { it.key == key }) d else d.copy(tiles = d.tiles + HomeTile(key))
+    }
+    fun removeTile(key: String) = update { d -> d.copy(tiles = d.tiles.filterNot { it.key == key }) }
+    fun changeTile(key: String, change: (HomeTile) -> HomeTile) = update { d ->
+        d.copy(tiles = d.tiles.map { if (it.key == key) change(it) else it })
+    }
+
+    fun toggleVideo(video: Video) = update { d ->
+        val rest = d.videos.filterNot { it.video.id == video.id }
+        d.copy(
+            videos = if (rest.size == d.videos.size) rest + SavedVideo(video, System.currentTimeMillis()) else rest
+        )
+    }
+    fun setVideos(videos: List<SavedVideo>) = update { it.copy(videos = videos) }
 
     fun createPlaylist(name: String, trackIds: List<Long> = emptyList()) = update { d ->
         val id = (d.playlists.maxOfOrNull { it.id } ?: 0L) + 1
@@ -66,7 +87,10 @@ class Library(context: Context, private val scope: CoroutineScope) {
     }
 
     fun deletePlaylist(id: Long) = update { d ->
-        d.copy(playlists = d.playlists.filterNot { it.id == id })
+        d.copy(
+            playlists = d.playlists.filterNot { it.id == id },
+            tiles = d.tiles.filterNot { HomeTile.playlistId(it.key) == id }
+        )
     }
 
     fun toggleStation(station: Station) = update { d ->

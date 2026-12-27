@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
@@ -50,6 +53,7 @@ import hu.csalad.zenetar.ZenetarApp
 import hu.csalad.zenetar.data.Group
 import hu.csalad.zenetar.data.LibraryData
 import hu.csalad.zenetar.data.Track
+import hu.csalad.zenetar.data.moved
 
 @Composable
 fun TrackRow(
@@ -58,6 +62,7 @@ fun TrackRow(
     track: Track,
     current: Boolean,
     playlistId: Long? = null,
+    movable: Boolean = false,
     onClick: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -82,7 +87,9 @@ fun TrackRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton({ app.library.toggleFavorite(track.id) }) {
+        if (movable) {
+            Icon(Icons.Rounded.DragHandle, null, tint = palette.muted)
+        } else IconButton({ app.library.toggleFavorite(track.id) }) {
             Icon(
                 if (track.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 if (track.favorite) "Kedvenc, levétel" else "Kedvencnek jelölöm",
@@ -99,6 +106,9 @@ fun TrackRow(
                     DropdownMenuItem({ Text(text) }, { menu = false; action() })
                 entry("Ez legyen a következő") { app.player.playNext(track) }
                 entry("Listához adom") { dialog = "lista" }
+                entry(if (track.favorite) "Kiveszem a kedvencekből" else "Kedvencnek jelölöm") {
+                    app.library.toggleFavorite(track.id)
+                }
                 entry("Szerkesztés") { dialog = "szerkesztes" }
                 if (playlistId != null) {
                     entry("Kiveszem a listából") {
@@ -124,7 +134,10 @@ fun TrackRow(
     }
 }
 
-/** Zenelista a tetején Lejátszás és Keverés gombbal. */
+/**
+ * Zenelista a tetején Lejátszás és Keverés gombbal. Ha van onReorder, a zenék nyomva tartva
+ * áthelyezhetők, és elengedéskor az új sorrend azonosítóit kapja meg.
+ */
 @Composable
 fun TrackList(
     app: ZenetarApp,
@@ -132,28 +145,53 @@ fun TrackList(
     tracks: List<Track>,
     currentId: Long?,
     emptyText: String,
-    playlistId: Long? = null
+    label: String,
+    playlistId: Long? = null,
+    onReorder: ((List<Long>) -> Unit)? = null,
+    header: LazyListScope.() -> Unit = {}
 ) {
-    if (tracks.isEmpty()) return EmptyText(emptyText)
+    var order by remember(tracks) { mutableStateOf(tracks) }
+    val list = rememberLazyListState()
+    val drag = rememberListDrag(
+        list,
+        canMove = { it is Long },
+        move = { from, to -> order = order.moved(order.indexOfFirst { it.id == from }, order.indexOfFirst { it.id == to }) },
+        drop = { if (order != tracks) onReorder?.invoke(order.map { it.id }) }
+    )
     LazyColumn(
-        Modifier.fillMaxSize(),
+        if (onReorder != null) Modifier.fillMaxSize().dragArea(drag) else Modifier.fillMaxSize(),
+        state = list,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button({ app.player.play(tracks) }, Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Text(" Lejátszás", fontSize = 16.sp)
+        header()
+        if (order.isEmpty()) {
+            item(key = "ures") { EmptyText(emptyText) }
+            return@LazyColumn
+        }
+        item(key = "gombok") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button({ app.player.play(order, label = label) }, Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Text(" Lejátszás", fontSize = 16.sp)
+                    }
+                    Button({ app.player.play(order, shuffle = true, label = label) }, Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Shuffle, null)
+                        Text(" Keverés", fontSize = 16.sp)
+                    }
                 }
-                Button({ app.player.play(tracks, shuffle = true) }, Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Shuffle, null)
-                    Text(" Keverés", fontSize = 16.sp)
+                if (onReorder != null && order.size > 1) {
+                    Text("Nyomva tartva áthelyezheted a zenéket.", color = palette.muted, fontSize = 14.sp)
                 }
             }
         }
-        itemsIndexed(tracks) { index, track ->
-            TrackRow(app, data, track, track.id == currentId, playlistId) { app.player.play(tracks, index) }
+        itemsIndexed(order, key = { _, track -> track.id }) { index, track ->
+            Box(dragItem(drag, track.id)) {
+                TrackRow(app, data, track, track.id == currentId, playlistId, movable = onReorder != null) {
+                    if (!drag.active) app.player.play(order, index, label = label)
+                }
+            }
         }
     }
 }

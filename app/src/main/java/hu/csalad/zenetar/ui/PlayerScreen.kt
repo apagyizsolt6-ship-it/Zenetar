@@ -17,9 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -33,7 +35,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import hu.csalad.zenetar.ZenetarApp
+import hu.csalad.zenetar.data.DownloadState
 import hu.csalad.zenetar.data.LibraryData
 import hu.csalad.zenetar.data.formatTime
 import hu.csalad.zenetar.player.PlayerUi
@@ -76,7 +81,7 @@ fun PlayerScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, onBack: (
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.Rounded.KeyboardArrowDown, "Bezárás", Modifier.size(32.dp), palette.text) }
+                IconButton(onBack) { Icon(Icons.Rounded.Close, "Bezárás", Modifier.size(30.dp), palette.text) }
                 Text(
                     when {
                         player.stationId != null -> "Rádió"
@@ -166,6 +171,21 @@ fun PlayerScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, onBack: (
                     }
                 }
             }
+            player.previewId?.let { app.jamendo.known(it) }?.let { free ->
+                val downloads by app.jamendo.downloads.collectAsStateWithLifecycle()
+                val state = downloads[free.id]
+                Button({ app.jamendo.download(free) }, enabled = state == null || state == DownloadState.FAILED) {
+                    Icon(if (state == DownloadState.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download, null)
+                    Text(
+                        when (state) {
+                            null -> " Letöltés a zenetárba"
+                            DownloadState.RUNNING -> " Letöltés…"
+                            DownloadState.DONE -> " A zenetárban van"
+                            DownloadState.FAILED -> " Nem sikerült, újra"
+                        }, fontSize = 16.sp
+                    )
+                }
+            }
             sleepAt?.let {
                 Text(
                     "Leáll: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))}",
@@ -196,6 +216,7 @@ private fun SeekBar(app: ZenetarApp, player: PlayerUi) {
         Slider(
             value = fraction,
             onValueChange = { dragged = it },
+            colors = SliderDefaults.colors(inactiveTrackColor = palette.muted.copy(alpha = 0.28f)),
             onValueChangeFinished = {
                 dragged?.let {
                     position = (it * player.durationMs).toLong()

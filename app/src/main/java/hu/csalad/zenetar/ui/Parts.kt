@@ -98,9 +98,9 @@ fun SearchField(value: String, hint: String, onSearch: (() -> Unit)? = null, onC
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(24.dp))
             .background(if (selected) palette.accent else palette.card)
             .clickable(role = Role.Button, onClick = onClick)

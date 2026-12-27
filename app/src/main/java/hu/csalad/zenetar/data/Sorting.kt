@@ -91,3 +91,25 @@ fun formatTime(ms: Long): String {
     val s = (seconds % 60).toString().padStart(2, '0')
     return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$s" else "$m:$s"
 }
+
+/** Az elemet a from helyről a to helyre teszi. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> {
+    if (from !in indices || to !in indices || from == to) return this
+    return toMutableList().apply { add(to, removeAt(from)) }
+}
+
+private val entities = mapOf("amp" to "&", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "nbsp" to " ")
+
+/** A netes listákban kódolva érkező jelek, például &amp; vagy &#039; */
+fun String.unescaped(): String = Regex("&(#x?[0-9a-fA-F]{1,6}|[a-z]{2,5});").replace(this) { match ->
+    val code = match.groupValues[1]
+    val number = when {
+        code.startsWith("#x") -> code.drop(2).toIntOrNull(16)
+        code.startsWith("#") -> code.drop(1).toIntOrNull()
+        else -> null
+    }
+    when {
+        number != null && Character.isValidCodePoint(number) && number > 0 -> String(Character.toChars(number))
+        else -> entities[code] ?: match.value
+    }
+}

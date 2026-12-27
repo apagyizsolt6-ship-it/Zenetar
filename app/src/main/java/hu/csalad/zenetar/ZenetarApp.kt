@@ -20,6 +20,10 @@ enum class ThemeMode(val title: String) {
     SYSTEM("A telefon szerint"), LIGHT("Világos"), DARK("Sötét")
 }
 
+enum class HomeStyle(val title: String) {
+    TILES("Csempék"), CHIPS("Chipek és zenelista")
+}
+
 class ZenetarApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var library: Library
@@ -41,6 +45,9 @@ class ZenetarApp : Application() {
     lateinit var theme: StateFlow<ThemeMode>
         private set
 
+    private val mutableHome = MutableStateFlow(HomeStyle.TILES)
+    val homeStyle: StateFlow<HomeStyle> = mutableHome.asStateFlow()
+
     private val prefs get() = getSharedPreferences("beallitasok", Context.MODE_PRIVATE)
 
     override fun onCreate() {
@@ -56,6 +63,8 @@ class ZenetarApp : Application() {
         val saved = prefs.getString("tema", null)
         mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == saved } ?: ThemeMode.SYSTEM)
         theme = mutableTheme.asStateFlow()
+        val home = prefs.getString("kezdokepernyo", null)
+        mutableHome.value = HomeStyle.entries.firstOrNull { it.name == home } ?: HomeStyle.TILES
     }
 
     fun rememberSearch(text: String) {
@@ -63,6 +72,11 @@ class ZenetarApp : Application() {
         val rest = mutableSearches.value.filterNot { it.searchable() == clean.searchable() }
         mutableSearches.value = (listOf(clean) + rest).take(10)
         prefs.edit().putString("keresesek", mutableSearches.value.joinToString("\n")).apply()
+    }
+
+    fun chooseHome(style: HomeStyle) {
+        mutableHome.value = style
+        prefs.edit().putString("kezdokepernyo", style.name).apply()
     }
 
     fun chooseTheme(mode: ThemeMode) {

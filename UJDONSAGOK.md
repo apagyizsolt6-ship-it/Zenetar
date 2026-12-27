@@ -1,3 +1,10 @@
+- Áthelyezés nyomva tartással: zenék a listáidban és a kedvencekben, csempék, chipek, kedvenc videók.
+- A saját listáidból is lehet csempe, és a csempe lehet széles is (Csempék szerkesztése).
+- Új, chipes kezdőképernyő: Beállítások → Kezdőképernyő.
+- YouTube-kedvencek: a csillaggal mentett videók keresés nélkül indulnak.
+- „Itt hagytad abba” kártya: egy koppintás, és onnan folytatódik a zene.
+- A lejátszó X gombja oda visz vissza, ahonnan a számot elindítottad, és a lista is ott marad, ahol volt.
+- Belehallgatás közben is letöltheted a dalt.
 - YouTube fül: kereshetsz konkrét dalra, és a videó az appon belül szól (bekapcsolt képernyőnél).
 - Ingyenes zenék letöltése: „+ Zene” gomb, legalul. Bele is hallgathatsz letöltés előtt.
 - A Beállítások a zenetár tetején lévő fogaskerékre költözött.

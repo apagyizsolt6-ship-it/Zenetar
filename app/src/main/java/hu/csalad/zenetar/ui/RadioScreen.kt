@@ -55,12 +55,14 @@ fun RadioScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, nav: NavMo
     var attempt by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(query, attempt) {
+        if (nav.radioLoaded == query) return@LaunchedEffect
         loading = true
         error = null
         // Gépelés közben ne keressen minden betűnél
         if (query.isNotEmpty()) delay(500)
         try {
             nav.stations.value = RadioApi.search(query)
+            nav.radioLoaded = query
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

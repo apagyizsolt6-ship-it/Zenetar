@@ -38,6 +38,10 @@ class Jamendo(private val context: Context, private val importer: Importer, priv
     private val mutableDownloads = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadState>> = mutableDownloads.asStateFlow()
     private val slots = Semaphore(2)
+    private val seen = java.util.concurrent.ConcurrentHashMap<String, FreeTrack>()
+
+    /** Egy korábban már listázott dal, a belehallgatás képernyőjéhez. */
+    fun known(id: String): FreeTrack? = seen[id]
 
     /** A keresőszó elsőbbséget élvez; nélküle a műfaj legnépszerűbb dalai jönnek. */
     suspend fun search(query: String, tag: String?): List<FreeTrack> = withContext(Dispatchers.IO) {
@@ -52,6 +56,7 @@ class Jamendo(private val context: Context, private val importer: Importer, priv
         )
         try {
             parse(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                .onEach { seen[it.id] = it }
         } finally {
             connection.disconnect()
         }
@@ -116,8 +121,8 @@ class Jamendo(private val context: Context, private val importer: Importer, priv
                 .map {
                     FreeTrack(
                         id = it.getString("id"),
-                        title = it.optString("name"),
-                        artist = it.optString("artist_name"),
+                        title = it.optString("name").unescaped(),
+                        artist = it.optString("artist_name").unescaped(),
                         durationMs = it.optLong("duration") * 1000,
                         streamUrl = it.optString("audio"),
                         downloadUrl = it.optString("audiodownload"),

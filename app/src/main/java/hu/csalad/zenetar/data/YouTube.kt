@@ -3,7 +3,6 @@ package hu.csalad.zenetar.data
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.text.Html
 import hu.csalad.zenetar.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,9 +25,34 @@ class YouTube(private val context: Context) {
     suspend fun search(query: String): List<Video> = withContext(Dispatchers.IO) {
         val key = query.searchable().trim()
         synchronized(cache) { cache[key] }?.let { return@withContext it }
-        val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true" +
-            "&videoCategoryId=10&regionCode=HU&maxResults=25&q=" + URLEncoder.encode(query.trim(), "UTF-8")
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val videos = parse(
+            get(
+                "search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&regionCode=HU" +
+                    "&maxResults=25&q=" + URLEncoder.encode(query.trim(), "UTF-8")
+            )
+        )
+        synchronized(cache) { cache[key] = videos }
+        videos
+    }
+
+    /**
+     * A YouTube szabályai szerint a mentett adatokat 30 naponta frissíteni kell. Ez nem a napi 100
+     * keresésből megy. A közben törölt videók kikerülnek a kedvencekből.
+     */
+    suspend fun refresh(saved: List<SavedVideo>): List<SavedVideo> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val old = saved.filter { now - it.savedAt > REFRESH_AFTER }.take(50)
+        if (old.isEmpty()) return@withContext saved
+        val fresh = parse(get("videos?part=snippet&maxResults=50&id=" + old.joinToString(",") { it.video.id }))
+            .associateBy { it.id }
+        val oldIds = old.mapTo(HashSet()) { it.video.id }
+        saved.mapNotNull { item ->
+            if (item.video.id !in oldIds) item else fresh[item.video.id]?.let { SavedVideo(it, now) }
+        }
+    }
+
+    private fun get(path: String): String {
+        val connection = URL("https://www.googleapis.com/youtube/v3/$path").openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
         // Fejlécben, hogy a kulcs ne kerüljön a címbe; a másik kettő az appra korlátozott kulcshoz kell
@@ -40,16 +64,11 @@ class YouTube(private val context: Context) {
                 val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IOException(explain(connection.responseCode, body))
             }
-            val videos = parse(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
-                .map { it.copy(title = plain(it.title), channel = plain(it.channel)) }
-            synchronized(cache) { cache[key] = videos }
-            videos
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
         }
     }
-
-    private fun plain(text: String) = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY).toString()
 
     @Suppress("DEPRECATION")
     private fun signature(): String {
@@ -66,15 +85,17 @@ class YouTube(private val context: Context) {
 
     companion object {
         val available get() = BuildConfig.YOUTUBE_API_KEY.isNotEmpty()
+        private const val REFRESH_AFTER = 25L * 24 * 60 * 60 * 1000
         private val idPattern = Regex("[A-Za-z0-9_-]{6,20}")
 
         fun parse(text: String): List<Video> {
             val items = JSONObject(text).optJSONArray("items") ?: return emptyList()
             return List(items.length()) { items.getJSONObject(it) }.mapNotNull { item ->
-                val id = item.optJSONObject("id")?.optString("videoId").orEmpty()
+                // Keresésnél az azonosító egy objektumban van, egyes videóknál magában
+                val id = item.optJSONObject("id")?.optString("videoId") ?: item.optString("id")
                 val snippet = item.optJSONObject("snippet") ?: return@mapNotNull null
                 if (!idPattern.matches(id)) null
-                else Video(id, snippet.optString("title"), snippet.optString("channelTitle"))
+                else Video(id, snippet.optString("title").unescaped(), snippet.optString("channelTitle").unescaped())
             }
         }
 

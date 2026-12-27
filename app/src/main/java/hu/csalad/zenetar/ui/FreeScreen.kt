@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,20 +63,22 @@ private val genres = listOf(
 fun FreeScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, nav: NavModel) {
     val context = LocalContext.current
     val downloads by app.jamendo.downloads.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
-    var genre by rememberSaveable { mutableStateOf(genres[0].first) }
-    var tracks by remember { mutableStateOf<List<FreeTrack>>(emptyList()) }
+    val query by nav.freeQuery.collectAsStateWithLifecycle()
+    val genre by nav.freeGenre.collectAsStateWithLifecycle()
+    val tracks by nav.freeTracks.collectAsStateWithLifecycle()
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(query, genre, attempt) {
-        if (!Jamendo.available) return@LaunchedEffect
+        val wanted = "$genre|$query"
+        if (!Jamendo.available || nav.freeLoaded == wanted) return@LaunchedEffect
         loading = true
         error = null
         if (query.isNotEmpty()) delay(600)
         try {
-            tracks = app.jamendo.search(query, genres.first { it.first == genre }.second)
+            nav.freeTracks.value = app.jamendo.search(query, genres[genre].second)
+            nav.freeLoaded = wanted
         } catch (e: CancellationException) {
             throw e
         } catch (e: java.net.UnknownHostException) {
@@ -91,12 +92,12 @@ fun FreeScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, nav: NavMod
     Column {
         Header("Ingyenes zenék", nav::back)
         if (!Jamendo.available) return@Column EmptyText("Az ingyenes zenék letöltése ebben a verzióban még nincs bekapcsolva.")
-        SearchField(query, "Dal, előadó vagy stílus") { query = it }
+        SearchField(query, "Dal, előadó vagy stílus") { nav.freeQuery.value = it }
         if (query.isBlank()) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
                 Arrangement.spacedBy(8.dp)
-            ) { genres.forEach { (name, _) -> Chip(name, name == genre) { genre = name } } }
+            ) { genres.forEachIndexed { i, (name, _) -> Chip(name, i == genre) { nav.freeGenre.value = i } } }
         }
         LazyColumn(
             Modifier.fillMaxSize(),
