@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ fun HomeScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, nav: NavMod
     val query by nav.query.collectAsStateWithLifecycle()
     Column {
         Header("Zenetáram") {
+            IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Rounded.Settings, "Beállítások", tint = palette.text) }
             Button({ nav.open(Screen.Add) }) {
                 Icon(Icons.Rounded.Add, null)
                 Text(" Zene", fontSize = 16.sp, fontWeight = FontWeight.Bold)

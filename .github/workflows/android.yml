@@ -130,6 +130,8 @@ jobs:
           SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.p12
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           VERSION: ${{ steps.version.outputs.new }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease -PappVersion="$VERSION" --stacktrace

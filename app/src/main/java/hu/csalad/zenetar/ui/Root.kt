@@ -23,8 +23,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +46,7 @@ import hu.csalad.zenetar.ZenetarApp
 import hu.csalad.zenetar.data.Group
 import hu.csalad.zenetar.data.LibraryData
 import hu.csalad.zenetar.data.Station
+import hu.csalad.zenetar.data.Video
 import hu.csalad.zenetar.player.PlayerUi
 import hu.csalad.zenetar.update.UpdateDialog
 import hu.csalad.zenetar.update.UpdateViewModel
@@ -56,7 +57,7 @@ sealed interface Screen {
         HOME("Zenetár", Icons.Rounded.MusicNote),
         LISTS("Listák", Icons.AutoMirrored.Rounded.QueueMusic),
         RADIO("Rádió", Icons.Rounded.Radio),
-        SETTINGS("Beállítások", Icons.Rounded.Settings)
+        YOUTUBE("YouTube", Icons.Rounded.SmartDisplay)
     }
 
     data object All : Screen
@@ -65,6 +66,8 @@ sealed interface Screen {
     data class OfPlaylist(val id: Long) : Screen
     data object Add : Screen
     data object Wifi : Screen
+    data object Free : Screen
+    data object Settings : Screen
     data object Player : Screen
 }
 
@@ -74,6 +77,10 @@ class NavModel : ViewModel() {
     val query = MutableStateFlow("")
     val radioQuery = MutableStateFlow("")
     val stations = MutableStateFlow<List<Station>>(emptyList())
+    val videoQuery = MutableStateFlow("")
+    /** null, amíg nem volt keresés */
+    val videos = MutableStateFlow<List<Video>?>(null)
+    val video = MutableStateFlow<Video?>(null)
 
     fun open(screen: Screen) {
         if (stack.value.last() != screen) stack.value += screen
@@ -84,6 +91,8 @@ class NavModel : ViewModel() {
     }
 
     fun tab(tab: Screen.Tab) {
+        // Más fülre lépve a videó leáll, visszatérve ne induljon el magától
+        if (tab != Screen.Tab.YOUTUBE) video.value = null
         stack.value = if (tab == Screen.Tab.HOME) listOf(tab) else listOf(Screen.Tab.HOME, tab)
     }
 }
@@ -114,7 +123,9 @@ fun Root(app: ZenetarApp) {
                 Screen.Tab.HOME -> HomeScreen(app, data, player, nav)
                 Screen.Tab.LISTS -> PlaylistsScreen(app, data, nav)
                 Screen.Tab.RADIO -> RadioScreen(app, data, player, nav)
-                Screen.Tab.SETTINGS -> SettingsScreen(app, updates)
+                Screen.Tab.YOUTUBE -> YouTubeScreen(app, nav)
+                Screen.Settings -> SettingsScreen(app, updates, nav::back)
+                Screen.Free -> FreeScreen(app, data, player, nav)
                 Screen.All -> AllTracksScreen(app, data, player, nav)
                 Screen.Favorites -> GroupScreen(app, data, player, nav, null)
                 is Screen.OfGroup -> GroupScreen(app, data, player, nav, screen.group)

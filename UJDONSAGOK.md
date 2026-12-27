@@ -1,3 +1,6 @@
+- YouTube fül: kereshetsz konkrét dalra, és a videó az appon belül szól (bekapcsolt képernyőnél).
+- Ingyenes zenék letöltése: „+ Zene” gomb, legalul. Bele is hallgathatsz letöltés előtt.
+- A Beállítások a zenetár tetején lévő fogaskerékre költözött.
 - Az első verzió: saját zenetár Friss, Magyar retró, Külföldi retró és Kedvencek csempével.
 - Zenék hozzáadása a telefonról, mappából, pendrive-ról vagy számítógépről wifin.
 - Lejátszási listák, keverés, ismétlés, elalvásidőzítő.

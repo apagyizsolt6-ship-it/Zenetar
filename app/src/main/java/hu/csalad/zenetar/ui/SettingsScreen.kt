@@ -28,12 +28,12 @@ import hu.csalad.zenetar.ZenetarApp
 import hu.csalad.zenetar.update.UpdateViewModel
 
 @Composable
-fun SettingsScreen(app: ZenetarApp, updates: UpdateViewModel) {
+fun SettingsScreen(app: ZenetarApp, updates: UpdateViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val theme by app.theme.collectAsStateWithLifecycle()
     var crash by remember { mutableStateOf(CrashLog.read(context)) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        Header("Beállítások")
+        Header("Beállítások", onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
             Text("Kinézet", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             ThemeMode.entries.forEach { mode ->

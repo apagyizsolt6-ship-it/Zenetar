@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Wifi
@@ -92,6 +93,10 @@ fun AddScreen(app: ZenetarApp, nav: NavModel) {
                 Icons.Rounded.Wifi, palette.tiles[2], "Számítógépről, wifin",
                 "A CD-kről átmásolt zenékhez, kábel nélkül"
             ) { nav.open(Screen.Wifi) }
+            OptionCard(
+                Icons.Rounded.Download, palette.tiles[3], "Ingyenes zenék letöltése",
+                "Kevésbé ismert, független előadók dalai"
+            ) { nav.open(Screen.Free) }
             Text(
                 "A bemásolt zenék a telefon Music/Zenetár mappájába kerülnek. A hiányzó címet és előadót az app " +
                     "a fájlnévből próbálja kitölteni. Ha nem jó, a zene ⋮ menüjében átírhatod.",
@@ -214,7 +219,7 @@ private fun BigValue(text: String) {
     )
 }
 
-private tailrec fun Context.activity(): Activity? = when (this) {
+internal tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.activity()
     else -> null

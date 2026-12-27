@@ -78,7 +78,11 @@ fun PlayerScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, onBack: (
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.Rounded.KeyboardArrowDown, "Bezárás", Modifier.size(32.dp), palette.text) }
                 Text(
-                    if (player.stationId != null) "Rádió" else "Zenetár", Modifier.weight(1f),
+                    when {
+                        player.stationId != null -> "Rádió"
+                        player.previewId != null -> "Belehallgatás"
+                        else -> "Zenetár"
+                    }, Modifier.weight(1f),
                     color = palette.muted, fontSize = 16.sp, textAlign = TextAlign.Center
                 )
                 IconButton({ dialog = "alvas" }) {
@@ -181,7 +185,7 @@ fun PlayerScreen(app: ZenetarApp, data: LibraryData, player: PlayerUi, onBack: (
 private fun SeekBar(app: ZenetarApp, player: PlayerUi) {
     var position by remember { mutableLongStateOf(app.player.position()) }
     var dragged by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(player.trackId, player.playing) {
+    LaunchedEffect(player.trackId, player.previewId, player.playing) {
         while (true) {
             position = app.player.position()
             delay(500)

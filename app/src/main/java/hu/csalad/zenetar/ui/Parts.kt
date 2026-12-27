@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -73,7 +74,7 @@ fun Header(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
 }
 
 @Composable
-fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
+fun SearchField(value: String, hint: String, onSearch: (() -> Unit)? = null, onChange: (String) -> Unit) {
     TextField(
         value = value,
         onValueChange = onChange,
@@ -86,6 +87,7 @@ fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { if (onSearch != null) onSearch() else defaultKeyboardAction(ImeAction.Done) }),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = palette.card,
             unfocusedContainerColor = palette.card,
@@ -184,7 +186,8 @@ fun Cover(track: Track?, size: Dp, corner: Dp, pixels: Int = 160, icon: ImageVec
     val context = LocalContext.current
     val uri = track?.uri
     val bitmap by produceState(uri?.let { Covers.cached("$pixels|$it") }, uri, pixels) {
-        value = uri?.let { withContext(Dispatchers.IO) { Covers.load(context, it, pixels) } }
+        val loaded = uri?.let { withContext(Dispatchers.IO) { Covers.load(context, it, pixels) } }
+        value = loaded
     }
     val tile = palette.tiles[((track?.id ?: 1L) % 4).toInt()]
     Box(

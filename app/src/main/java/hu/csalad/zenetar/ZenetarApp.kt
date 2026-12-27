@@ -3,8 +3,11 @@ package hu.csalad.zenetar
 import android.app.Application
 import android.content.Context
 import hu.csalad.zenetar.data.Importer
+import hu.csalad.zenetar.data.Jamendo
 import hu.csalad.zenetar.data.Library
 import hu.csalad.zenetar.data.WifiServer
+import hu.csalad.zenetar.data.YouTube
+import hu.csalad.zenetar.data.searchable
 import hu.csalad.zenetar.player.PlayerHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,13 @@ class ZenetarApp : Application() {
         private set
     lateinit var wifi: WifiServer
         private set
+    lateinit var jamendo: Jamendo
+        private set
+    lateinit var youTube: YouTube
+        private set
+    private val mutableSearches = MutableStateFlow<List<String>>(emptyList())
+    /** A legutóbbi YouTube-keresések, a legfrissebb elöl. */
+    val recentSearches: StateFlow<List<String>> = mutableSearches.asStateFlow()
     private lateinit var mutableTheme: MutableStateFlow<ThemeMode>
     lateinit var theme: StateFlow<ThemeMode>
         private set
@@ -40,9 +50,19 @@ class ZenetarApp : Application() {
         importer = Importer(this, library, scope)
         player = PlayerHub(this, scope)
         wifi = WifiServer(importer::store)
+        jamendo = Jamendo(this, importer, scope)
+        youTube = YouTube(this)
+        mutableSearches.value = prefs.getString("keresesek", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         val saved = prefs.getString("tema", null)
         mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == saved } ?: ThemeMode.SYSTEM)
         theme = mutableTheme.asStateFlow()
+    }
+
+    fun rememberSearch(text: String) {
+        val clean = text.replace('\n', ' ').trim()
+        val rest = mutableSearches.value.filterNot { it.searchable() == clean.searchable() }
+        mutableSearches.value = (listOf(clean) + rest).take(10)
+        prefs.edit().putString("keresesek", mutableSearches.value.joinToString("\n")).apply()
     }
 
     fun chooseTheme(mode: ThemeMode) {

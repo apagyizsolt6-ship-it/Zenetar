@@ -22,6 +22,9 @@ android {
         buildConfigField(
             "String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY").orEmpty()}\""
         )
+        // Ingyenes kulcsok a GitHub Secretsből; nélkülük az a rész kikapcsolva marad
+        buildConfigField("String", "YOUTUBE_API_KEY", "\"${System.getenv("YOUTUBE_API_KEY").orEmpty().trim()}\"")
+        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${System.getenv("JAMENDO_CLIENT_ID").orEmpty().trim()}\"")
     }
 
     // A kulcsot a CI adja át a GitHub Secretsből; a repóban nincs kulcs.

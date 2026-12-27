@@ -1,13 +1,16 @@
 package hu.csalad.zenetar
 
 import hu.csalad.zenetar.data.Group
+import hu.csalad.zenetar.data.Jamendo
 import hu.csalad.zenetar.data.LibraryData
 import hu.csalad.zenetar.data.LimitedStream
 import hu.csalad.zenetar.data.Playlist
 import hu.csalad.zenetar.data.Radio
 import hu.csalad.zenetar.data.Station
 import hu.csalad.zenetar.data.Track
+import hu.csalad.zenetar.data.Video
 import hu.csalad.zenetar.data.WifiServer
+import hu.csalad.zenetar.data.YouTube
 import hu.csalad.zenetar.data.audioType
 import hu.csalad.zenetar.data.formatTime
 import hu.csalad.zenetar.data.group
@@ -91,6 +94,25 @@ class DataTest {
                {"stationuuid":"2","name":"Üres","url_resolved":"","url":""}]"""
         )
         assertEquals(listOf(Station("1", "Adó", "http://a", "pop, retro")), stations)
+    }
+
+    @Test fun youtubeTalalatok() {
+        val text = """{"items":[{"id":{"videoId":"dQw4w9WgXcQ"},"snippet":{"title":"Dal","channelTitle":"Csatorna"}},
+            {"id":{"videoId":"rossz id"},"snippet":{"title":"X"}},{"id":{"channelId":"c"},"snippet":{}}]}"""
+        assertEquals(listOf(Video("dQw4w9WgXcQ", "Dal", "Csatorna")), YouTube.parse(text))
+        assertTrue(YouTube.explain(403, "quotaExceeded").contains("elfogyott"))
+        assertTrue(YouTube.explain(400, "API key not valid").contains("kulcs"))
+    }
+
+    @Test fun jamendoTalalatok() {
+        val tracks = Jamendo.parse(
+            """{"headers":{"code":0},"results":[
+              {"id":"1","name":"Dal/2","artist_name":"AC","duration":61,"audio":"https://a","audiodownload":"https://d","audiodownload_allowed":true,"shareurl":"https://s"},
+              {"id":"2","name":"Tiltott","audiodownload":"","audiodownload_allowed":false}]}"""
+        )
+        assertEquals(1, tracks.size)
+        assertEquals("AC - Dal 2.mp3", tracks[0].fileName)
+        assertThrows(IOException::class.java) { Jamendo.parse("""{"headers":{"code":5,"error_message":"x"},"results":[]}""") }
     }
 
     @Test fun feltoltes() {

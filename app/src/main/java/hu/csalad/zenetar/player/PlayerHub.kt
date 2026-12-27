@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import hu.csalad.zenetar.data.FreeTrack
 import hu.csalad.zenetar.data.Station
 import hu.csalad.zenetar.data.Track
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,8 @@ import kotlinx.coroutines.launch
 data class PlayerUi(
     val trackId: Long? = null,
     val stationId: String? = null,
+    /** Belehallgatás egy még le nem töltött ingyenes dalba. */
+    val previewId: String? = null,
     val title: String = "",
     val subtitle: String = "",
     val playing: Boolean = false,
@@ -34,7 +37,7 @@ data class PlayerUi(
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val error: String? = null
 ) {
-    val active get() = trackId != null || stationId != null
+    val active get() = trackId != null || stationId != null || previewId != null
 }
 
 /** A képernyők ezen keresztül vezérlik a lejátszó szolgáltatást. */
@@ -89,6 +92,7 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
         mutableUi.value = PlayerUi(
             trackId = id.takeIf { it.startsWith(TRACK) }?.removePrefix(TRACK)?.toLongOrNull(),
             stationId = station,
+            previewId = id.takeIf { it.startsWith(PREVIEW) }?.removePrefix(PREVIEW),
             title = if (station != null) liveTitle.ifEmpty { stationName } else item?.title?.toString().orEmpty(),
             subtitle = if (station != null) "$stationName, élő adás" else item?.artist?.toString().orEmpty(),
             playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED &&
@@ -148,6 +152,23 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
         c.prepare()
         c.play()
     }
+
+    fun preview(track: FreeTrack) = withPlayer { c ->
+        c.shuffleModeEnabled = false
+        c.setMediaItem(
+            MediaItem.Builder()
+                .setMediaId(PREVIEW + track.id)
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(track.streamUrl)).build()
+                )
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).build())
+                .build()
+        )
+        c.prepare()
+        c.play()
+    }
+
+    fun pause() = withPlayer { it.pause() }
 
     private fun item(track: Track) = MediaItem.Builder()
         .setMediaId(TRACK + track.id)
@@ -210,5 +231,6 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
     private companion object {
         const val TRACK = "zene:"
         const val STATION = "radio:"
+        const val PREVIEW = "minta:"
     }
 }
