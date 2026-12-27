@@ -1,5 +1,6 @@
 package hu.csalad.zenetar.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -181,6 +182,7 @@ private object Covers {
     }
 }
 
+@SuppressLint("ProduceStateDoesNotAssignValue") // Téves jelzés: a value értéket kap
 @Composable
 fun Cover(track: Track?, size: Dp, corner: Dp, pixels: Int = 160, icon: ImageVector = Icons.Rounded.MusicNote) {
     val context = LocalContext.current

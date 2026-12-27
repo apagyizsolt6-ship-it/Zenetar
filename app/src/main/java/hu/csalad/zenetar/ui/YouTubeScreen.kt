@@ -165,7 +165,7 @@ private fun FavoriteVideos(app: ZenetarApp, saved: List<SavedVideo>, currentId: 
     LaunchedEffect(Unit) {
         try {
             val fresh = app.youTube.refresh(saved)
-            if (fresh != saved) app.library.setVideos(fresh)
+            if (fresh != saved && app.library.data.value.videos == saved) app.library.setVideos(fresh)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

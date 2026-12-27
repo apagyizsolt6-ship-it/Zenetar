@@ -86,7 +86,7 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
 
     private fun savePosition() {
         val id = mutableUi.value.trackId ?: return
-        val current = mutableSession.value ?: return
+        val current = mutableSession.value?.takeIf { id in it.trackIds } ?: return
         val next = current.copy(trackId = id, positionMs = position(), shuffle = mutableUi.value.shuffle)
         mutableSession.value = next
         prefs.edit().putLong("zene", id).putLong("hely", next.positionMs).putBoolean("keveres", next.shuffle).apply()
@@ -170,7 +170,11 @@ class PlayerHub(private val context: Context, private val scope: CoroutineScope)
     /** Onnan folytatja, ahol legutóbb abbamaradt. A közben kivett zenéket kihagyja. */
     fun resume(session: Session, tracks: List<Track>) {
         val index = tracks.indexOfFirst { it.id == session.trackId }
-        if (index >= 0) begin(tracks, index, session.positionMs, session.shuffle, session.label)
+        if (index < 0) return
+        // Ha a végéig szólt, elölről induljon
+        val length = tracks[index].durationMs
+        val position = if (length > 0 && session.positionMs > length - 3_000) 0 else session.positionMs
+        begin(tracks, index, position, session.shuffle, session.label)
     }
 
     private fun begin(tracks: List<Track>, start: Int, positionMs: Long, shuffle: Boolean, label: String) {

@@ -160,6 +160,7 @@ class BoardDrag(
     var key by mutableStateOf<String?>(null)
         private set
     var container: LayoutCoordinates? = null
+    private val places = HashMap<String, LayoutCoordinates>()
     private val bounds = mutableStateMapOf<String, Rect>()
     private var pointer by mutableStateOf(Offset.Zero)
     private var grab = Offset.Zero
@@ -169,6 +170,11 @@ class BoardDrag(
     val active get() = key != null
 
     fun place(itemKey: String, item: LayoutCoordinates) {
+        places[itemKey] = item
+        measure(itemKey, item)
+    }
+
+    private fun measure(itemKey: String, item: LayoutCoordinates) {
         val parent = container?.takeIf { it.isAttached } ?: return
         if (item.isAttached) bounds[itemKey] = parent.localBoundingBoxOf(item, clipBounds = false)
     }
@@ -179,6 +185,7 @@ class BoardDrag(
         if (itemKey != key) Offset.Zero else bounds[itemKey]?.let { pointer - grab - it.topLeft } ?: Offset.Zero
 
     fun start(position: Offset): Boolean {
+        places.forEach { (itemKey, item) -> measure(itemKey, item) }
         val found = at(position) ?: return false
         pointer = position
         grab = position - (bounds[found]?.topLeft ?: return false)
